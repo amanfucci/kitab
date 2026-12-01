@@ -301,7 +301,8 @@ impl Workspace {
                 piece
             });
         }
-        let title = hit.title.clone();
+        let title =
+            crate::library::display_name(&hit.title, &hit.path, st.home_filenames).into_owned();
         let page = hit.page;
         div()
             .id(("hit", i))

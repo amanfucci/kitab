@@ -454,7 +454,9 @@ impl Workspace {
         this.refresh_recent(cx);
         this.first_update_check(cx);
         // New files in the watched folders, a little after start-up.
-        this.after(Duration::from_secs(2), cx, |ws, cx| ws.scan_watched(cx));
+        this.after(Duration::from_secs(2), cx, |ws, cx| {
+            ws.start_folder_sync(cx)
+        });
         // A last resort for the splash: redraw after 3 s so render can close it.
         this.after(Duration::from_secs(3), cx, |_, cx| cx.notify());
         // keymap.json: shortly after start-up, then whenever the window comes
@@ -3425,9 +3427,9 @@ impl Workspace {
                             .whitespace_nowrap()
                             .overflow_hidden()
                             .text_ellipsis()
-                            .child(item.title.clone()),
+                            .child(item.display_name(st.home_filenames).into_owned()),
                     )
-                    .children(item.author.clone().map(|a| {
+                    .children(item.display_author(st.home_filenames).map(|a| {
                         div()
                             .text_size(px(12.0))
                             .text_color(st.c(|c| c.muted))
@@ -3598,8 +3600,8 @@ impl Workspace {
                     .overflow_hidden()
                     .line_clamp(2)
                     .text_ellipsis()
-                    .tip(item.title.clone())
-                    .child(item.title.clone()),
+                    .tip(item.display_name(st.home_filenames).into_owned())
+                    .child(item.display_name(st.home_filenames).into_owned()),
             )
             .child(
                 div()
@@ -3615,7 +3617,7 @@ impl Workspace {
                     .child(if missing {
                         "File not found".into()
                     } else {
-                        item.author.clone().unwrap_or_default()
+                        item.display_author(st.home_filenames).unwrap_or_default()
                     }),
             )
             .child(if missing {
@@ -3698,7 +3700,7 @@ impl Workspace {
                                     .whitespace_nowrap()
                                     .overflow_hidden()
                                     .text_ellipsis()
-                                    .child(item.title.clone()),
+                                    .child(item.display_name(st.home_filenames).into_owned()),
                             ),
                     )
                     .child(
@@ -3708,7 +3710,7 @@ impl Workspace {
                             .whitespace_nowrap()
                             .overflow_hidden()
                             .text_ellipsis()
-                            .child(item.author.clone().unwrap_or_default()),
+                            .child(item.display_author(st.home_filenames).unwrap_or_default()),
                     ),
             )
             .child(

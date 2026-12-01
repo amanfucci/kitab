@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-01
+
+- Linux stores editable settings and path overrides under `$XDG_CONFIG_HOME/kitab` (usually `~/.config/kitab`).
+- Each collection saves its own sorting by filename, document name, last modified date, or last read date, in either direction.
+- Home and library search can show filenames in place of document names.
+- New collections made with **+ From folder** stay linked and show a link icon. **Sync all** refreshes linked collections and scans watched folders.
+
 ## [1.9.0] - 2026-12-01
 
 Kitab reads more than books and PDFs now. AsciiDoc and MDX open like Markdown; JSON, logs, settings files, `.env`, CSV, subtitles and two dozen other text formats open straight into an editor with syntax colours, folding, find and a minimap; and a `.txt` book turns into its text when you start typing. Every new type has its own document icon and its place in Settings › File types.

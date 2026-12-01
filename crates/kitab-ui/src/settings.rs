@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! User settings: `settings.json` in the data folder (PLAN.md §3.6), human
+//! User settings: `settings.json` in the config folder (PLAN.md §3.6), human
 //! editable. Unknown keys are ignored and missing ones take their defaults, so
 //! old and hand-edited files keep working. The app reads the file before the
 //! first frame (the theme is needed to draw it) and writes it off the UI thread.
@@ -806,6 +806,7 @@ pub struct Settings {
     pub read_aloud: ReadAloud,
     /// Home: covers or a list, the covers' size, and what's above them.
     pub home_layout: HomeLayout,
+    pub home_filenames: bool,
     pub cover_size: CoverSize,
     pub home_stats: bool,
     pub home_continue: bool,
@@ -957,6 +958,7 @@ impl Default for Settings {
             menu_bar: false,
             read_aloud: ReadAloud::default(),
             home_layout: HomeLayout::Covers,
+            home_filenames: false,
             cover_size: CoverSize::Medium,
             home_stats: true,
             home_continue: true,
@@ -1048,6 +1050,7 @@ struct File {
     menu_bar: bool,
     read_aloud: ReadAloud,
     home_layout: HomeLayout,
+    home_filenames: bool,
     cover_size: CoverSize,
     home_stats: bool,
     home_continue: bool,
@@ -1194,6 +1197,7 @@ impl From<Settings> for File {
             menu_bar: s.menu_bar,
             read_aloud: s.read_aloud,
             home_layout: s.home_layout,
+            home_filenames: s.home_filenames,
             cover_size: s.cover_size,
             home_stats: s.home_stats,
             home_continue: s.home_continue,
@@ -1281,6 +1285,7 @@ impl Settings {
             menu_bar: f.menu_bar,
             read_aloud: f.read_aloud.clamped(),
             home_layout: f.home_layout,
+            home_filenames: f.home_filenames,
             cover_size: f.cover_size,
             home_stats: f.home_stats,
             home_continue: f.home_continue,
@@ -1441,6 +1446,7 @@ mod tests {
                 follow: false,
             },
             home_layout: HomeLayout::List,
+            home_filenames: true,
             cover_size: CoverSize::Large,
             home_stats: false,
             home_continue: false,

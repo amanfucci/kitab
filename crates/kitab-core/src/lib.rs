@@ -175,3 +175,25 @@ mod tests {
         assert_eq!(Format::AsciiDoc.default_layout(), LayoutKind::Flow);
     }
 }
+
+/// The field used to order a collection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[repr(i64)]
+pub enum CollectionSort {
+    Filename = 0,
+    Name = 1,
+    Modified = 2,
+    #[default]
+    LastRead = 3,
+}
+
+impl From<i64> for CollectionSort {
+    fn from(value: i64) -> Self {
+        match value {
+            0 => Self::Filename,
+            1 => Self::Name,
+            2 => Self::Modified,
+            _ => Self::LastRead,
+        }
+    }
+}

@@ -227,7 +227,12 @@ Kitab is a document reader, so it leaves image files to your image viewer.
 
 **Library**
 - Home shows your books as covers or a list, on shelves: Recent, All, Favourites, In progress, Finished and your own collections
-- Watched folders bring in every document they hold; + From folder makes a collection of one folder's documents
+- Watched folders bring documents into the library. **+ From folder** makes a linked collection, marked with a link icon. Kitab scans the folder and its subfolders on startup and about every 30 seconds while it is open. **Sync all** refreshes linked collections and scans watched folders on demand.
+- Select a collection and choose **Sort by** to order it by filename, document name, last modified, or last read. Sort field and direction are saved per collection. Last read uses the last recorded opening, and unread entries go last.
+- Turn on **Settings › Home › Show filenames** to use filenames on Home and in library search. Document names use the title Kitab has recorded, with a filename fallback when no title is available.
+
+Linked collections remove entries that disappear from the source folder. Documents added manually, reading history, and files on disk are kept. Unavailable or incomplete scans preserve the previous collection. Scans skip hidden entries and symlinks, look up to eight levels below the source, and accept up to 20,000 documents per scan. Earlier folder imports remain ordinary collections because they did not store their source path.
+
 - At the end of a book, go on to the next file in its folder
 - Library search finds words inside every document you've opened, and books by title, author or file name
 - Reading stats: time read today and this week, your streak, and a bar per day
@@ -254,6 +259,12 @@ Kitab is a document reader, so it leaves image files to your image viewer.
 - Page thumbnails in File Explorer, and Settings to make Kitab the default app per file type
 
 **Coming next:** an accessibility pass for screen readers, a short first-run tour, code-signed downloads, and WinGet and Flathub listings. The [roadmap](docs/PLAN.md#12-roadmap) has the order.
+
+### Configuration files
+
+On installed Linux builds, Kitab reads and writes `settings.json` in `$XDG_CONFIG_HOME/kitab`, or `~/.config/kitab` if the variable is unset, empty, or relative. Quit Kitab before editing the file. On first launch, settings from the previous data folder are carried forward if present. The keyboard shortcut editor writes `keymap.json` in the same config directory and carries forward existing shortcuts when you open it. Portable builds use the `data/` directory beside the binary. Windows and macOS use their existing Kitab data directory.
+
+In the same config directory, edit `paths.json` to override the library database file (`library`), cover cache directory (`covers`), or trusted certificate directory (`trusted_certs`). Each key accepts an absolute path or `null` for the default under Kitab's data directory. Restart Kitab after editing. To move an existing library or certificates, quit Kitab and move the data to the new path before restarting.
 
 ## Command line, for scripts and AI agents
 

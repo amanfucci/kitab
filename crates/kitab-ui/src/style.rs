@@ -66,6 +66,7 @@ pub struct Style {
     pub read_aloud: crate::settings::ReadAloud,
     /// Home's layout (Settings › Home).
     pub home_layout: crate::settings::HomeLayout,
+    pub home_filenames: bool,
     pub cover_size: crate::settings::CoverSize,
     pub home_stats: bool,
     pub home_continue: bool,
@@ -225,6 +226,7 @@ impl Style {
             menu_bar: s.menu_bar,
             read_aloud: s.read_aloud.clone(),
             home_layout: s.home_layout,
+            home_filenames: s.home_filenames,
             cover_size: s.cover_size,
             home_stats: s.home_stats,
             home_continue: s.home_continue,
@@ -342,6 +344,7 @@ impl Style {
             menu_bar: self.menu_bar,
             read_aloud: self.read_aloud.clone(),
             home_layout: self.home_layout,
+            home_filenames: self.home_filenames,
             cover_size: self.cover_size,
             home_stats: self.home_stats,
             home_continue: self.home_continue,

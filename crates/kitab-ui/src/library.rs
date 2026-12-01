@@ -4,7 +4,8 @@
 //! thread that owns SQLite (`kitab-store`); calls block that thread, never the UI
 //! thread, so views call them from background tasks (AGENTS.md rule 2).
 
-use kitab_core::{DocInfo, Format, ReadingState};
+use kitab_core::{CollectionSort, DocInfo, Format, ReadingState};
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 /// One entry on Home.
@@ -21,6 +22,24 @@ pub struct RecentItem {
     pub missing: bool,
     /// A favourite: its card wears a ribbon.
     pub favourite: bool,
+}
+
+impl RecentItem {
+    pub(crate) fn display_name(&self, filenames: bool) -> Cow<'_, str> {
+        display_name(&self.title, &self.path, filenames)
+    }
+
+    pub(crate) fn display_author(&self, filenames: bool) -> Option<String> {
+        let name = self.display_name(filenames);
+        self.author.clone().filter(|author| author != name.as_ref())
+    }
+}
+
+pub(crate) fn display_name<'a>(title: &'a str, path: &'a Path, filenames: bool) -> Cow<'a, str> {
+    if filenames && let Some(name) = path.file_name() {
+        return name.to_string_lossy();
+    }
+    Cow::Borrowed(title)
 }
 
 /// A page that matches a library search.
@@ -71,6 +90,16 @@ pub struct CollectionInfo {
     pub id: i64,
     pub name: String,
     pub count: u32,
+    pub folder: Option<PathBuf>,
+    pub sort: CollectionSort,
+    pub descending: bool,
+}
+
+/// Changes and failures from a pass over all linked collections.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct CollectionSync {
+    pub changed: usize,
+    pub unavailable: usize,
 }
 
 /// A tab to restore at start-up.
@@ -203,6 +232,16 @@ pub trait Library: Send + Sync + 'static {
     fn create_collection(&self, name: &str) -> Option<i64> {
         let _ = name;
         None
+    }
+    fn set_collection_sort(&self, id: i64, sort: CollectionSort, descending: bool) {
+        let _ = (id, sort, descending);
+    }
+    fn create_linked_collection(&self, name: &str, dir: &Path) -> Option<(i64, usize)> {
+        let _ = (name, dir);
+        None
+    }
+    fn sync_linked_collections(&self) -> CollectionSync {
+        CollectionSync::default()
     }
     fn rename_collection(&self, id: i64, name: &str) {
         let _ = (id, name);
@@ -387,6 +426,15 @@ impl Library for Private {
     }
     fn create_collection(&self, name: &str) -> Option<i64> {
         self.0.create_collection(name)
+    }
+    fn set_collection_sort(&self, id: i64, sort: CollectionSort, descending: bool) {
+        self.0.set_collection_sort(id, sort, descending);
+    }
+    fn create_linked_collection(&self, name: &str, dir: &Path) -> Option<(i64, usize)> {
+        self.0.create_linked_collection(name, dir)
+    }
+    fn sync_linked_collections(&self) -> CollectionSync {
+        self.0.sync_linked_collections()
     }
     fn rename_collection(&self, id: i64, name: &str) {
         self.0.rename_collection(id, name);

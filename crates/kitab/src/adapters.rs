@@ -5,11 +5,12 @@
 //! background tasks, and the store lives on its own io thread (PLAN.md §3.1).
 
 use kitab_core::{
-    Bitmap, DocInfo, FindHit, FindOptions, Link, OpenError, ReadingState, RenderRequest,
+    Bitmap, CollectionSort, DocInfo, FindHit, FindOptions, Link, OpenError, ReadingState,
+    RenderRequest,
 };
 use kitab_mupdf::{DocId, Engine};
-use kitab_store::{DocMeta, SessionId, Store, TabRecord};
-use kitab_ui::{DocEngine, DocHandle, Library, RecentItem, SessionTab};
+use kitab_store::{CollectionId, DocMeta, DocumentId, SessionId, Store, TabRecord};
+use kitab_ui::{CollectionSync, DocEngine, DocHandle, Library, RecentItem, SessionTab};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -20,7 +21,7 @@ use std::sync::{Arc, Mutex};
 
 /// Where trusted signing certificates live (PRIVACY.md: in Kitab's data).
 fn trust_dir() -> Option<PathBuf> {
-    kitab_os::data_dir().map(|d| d.join("trusted-certs"))
+    kitab_os::file_paths().trusted_certs.clone()
 }
 
 pub struct MupdfEngine {
@@ -442,6 +443,7 @@ struct IoState {
 /// opened, every call answers as if the library were empty.
 pub struct StoreLibrary {
     jobs: Mutex<Sender<Job>>,
+    linked_scan: Mutex<()>,
 }
 
 impl StoreLibrary {
@@ -474,6 +476,7 @@ impl StoreLibrary {
             });
         Arc::new(Self {
             jobs: Mutex::new(tx),
+            linked_scan: Mutex::new(()),
         })
     }
 
@@ -538,31 +541,39 @@ const SCAN_DEPTH: u32 = 8;
 /// A plain `.zip` counts when it's a zip of pictures, a comic by another
 /// name (GitHub #10); a `.rar` or `.7z` can't be looked into cheaply, so
 /// it's left out.
-fn walk_documents(dir: &Path, depth: u32, out: &mut Vec<(PathBuf, kitab_core::Format)>) {
-    if depth > SCAN_DEPTH || out.len() >= SCAN_FILES {
-        return;
+fn walk_documents(dir: &Path, depth: u32, out: &mut Vec<(PathBuf, kitab_core::Format)>) -> bool {
+    if depth > SCAN_DEPTH {
+        return true;
     }
     let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
+        return false;
     };
-    for e in entries.flatten() {
+    let mut complete = true;
+    for entry in entries {
+        let Ok(e) = entry else {
+            complete = false;
+            continue;
+        };
         let path = e.path();
-        let hidden = path
-            .file_name()
-            .is_some_and(|n| n.to_string_lossy().starts_with('.'));
-        let Ok(kind) = e.file_type() else { continue };
-        if hidden || kind.is_symlink() {
+        if e.file_name().to_string_lossy().starts_with('.') {
             continue;
         }
+        let Ok(kind) = e.file_type() else {
+            complete = false;
+            continue;
+        };
         if kind.is_dir() {
-            walk_documents(&path, depth + 1, out);
-        } else if let Some(format) = document_format(&path) {
-            out.push((path, format));
+            complete &= walk_documents(&path, depth + 1, out);
+        } else if kind.is_file()
+            && let Some(format) = document_format(&path)
+        {
             if out.len() >= SCAN_FILES {
-                return;
+                return false;
             }
+            out.push((path, format));
         }
     }
+    complete
 }
 
 /// The format a folder scan takes the file at `path` to be, if it's a book.
@@ -605,10 +616,138 @@ fn author_or_name(author: Option<String>, title: &str, path: &Path) -> Option<St
     (!name.is_empty() && name != title).then_some(name)
 }
 
+/// Sort all collection members before applying Home's display limit. Missing
+/// timestamps stay at the end in both directions. Equal keys use the full path.
+fn sort_collection(
+    items: Vec<RecentItem>,
+    sort: CollectionSort,
+    descending: bool,
+) -> Vec<RecentItem> {
+    fn order<T: Ord>(a: Option<T>, b: Option<T>, descending: bool) -> std::cmp::Ordering {
+        match (a, b) {
+            (Some(a), Some(b)) if descending => b.cmp(&a),
+            (Some(a), Some(b)) => a.cmp(&b),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => std::cmp::Ordering::Equal,
+        }
+    }
+
+    // Cache keys so filesystem metadata is read once per document at most.
+    let mut keyed: Vec<_> = items
+        .into_iter()
+        .map(|item| {
+            let text = match sort {
+                CollectionSort::Filename => Some(file_name(&item.path).to_lowercase()),
+                CollectionSort::Name => Some(item.title.to_lowercase()),
+                _ => None,
+            };
+            let modified = (sort == CollectionSort::Modified)
+                .then(|| std::fs::metadata(&item.path).ok()?.modified().ok())
+                .flatten();
+            (item, text, modified)
+        })
+        .collect();
+    keyed.sort_unstable_by(|(a, a_text, a_modified), (b, b_text, b_modified)| {
+        let by = match sort {
+            CollectionSort::Filename | CollectionSort::Name => {
+                order(a_text.as_ref(), b_text.as_ref(), descending)
+            }
+            CollectionSort::Modified => order(*a_modified, *b_modified, descending),
+            CollectionSort::LastRead => order(
+                (a.last_opened_ms != 0).then_some(a.last_opened_ms),
+                (b.last_opened_ms != 0).then_some(b.last_opened_ms),
+                descending,
+            ),
+        };
+        by.then_with(|| a.path.cmp(&b.path))
+    });
+    keyed.into_iter().map(|(item, _, _)| item).collect()
+}
+
+fn recent_item(e: kitab_store::RecentEntry) -> RecentItem {
+    let title = title_or_name(e.title, &e.path);
+    RecentItem {
+        author: author_or_name(e.author, &title, &e.path),
+        title,
+        path: e.path,
+        format: e.format,
+        progress: e.progress.unwrap_or(0.0),
+        last_opened_ms: e.last_opened_at,
+        missing: e.missing,
+        favourite: e.favourite,
+    }
+}
+
 impl StoreLibrary {
     /// The document row for `path`, if the library knows it.
     fn doc_id(store: &kitab_store::Store, path: &Path) -> Option<kitab_store::DocumentId> {
         store.document_by_path(path).ok().flatten().map(|d| d.id)
+    }
+
+    /// Walk and identify files on the caller's worker thread. A linked scan
+    /// rejects partial results so a disconnected directory cannot clear it.
+    fn folder_documents(&self, dir: &Path, complete: bool) -> Option<(Vec<DocumentId>, bool)> {
+        let mut found = Vec::new();
+        if !walk_documents(dir, 0, &mut found) && complete {
+            return None;
+        }
+        found.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        let paths: Vec<_> = found.iter().map(|(p, _)| p.clone()).collect();
+        let known = self
+            .call(move |s| {
+                let store = s.store.as_ref()?;
+                paths
+                    .iter()
+                    .map(|p| store.document_by_path(p).ok().map(|d| d.is_some()))
+                    .collect::<Option<Vec<_>>>()
+            })
+            .flatten()?;
+        let docs: Vec<_> = found
+            .into_iter()
+            .zip(known)
+            .map(|((path, format), known)| {
+                let identity = if known {
+                    Some(None)
+                } else {
+                    kitab_store::identify(&path).ok().map(Some)
+                };
+                (path, format, identity)
+            })
+            .collect();
+
+        self.call(move |s| {
+            let store = s.store.as_mut()?;
+            let mut ids = Vec::new();
+            let mut new_paths = false;
+            for (path, format, identity) in docs {
+                // Check the path again in case the reader has opened it since
+                // the first lookup. Preserve any metadata it recorded.
+                let id = store
+                    .document_by_path(&path)
+                    .ok()?
+                    .map(|d| d.id)
+                    .or_else(|| {
+                        let identity = identity.flatten()?;
+                        let mut meta = DocMeta::new(format);
+                        if !complete {
+                            meta.title = path
+                                .file_stem()
+                                .map(|name| name.to_string_lossy().into_owned());
+                        }
+                        let id = store.upsert_document(&identity, &path, &meta).ok()?;
+                        new_paths = true;
+                        Some(id)
+                    });
+                match id {
+                    Some(id) => ids.push(id),
+                    None if complete => return None,
+                    None => {}
+                }
+            }
+            Some((ids, new_paths))
+        })
+        .flatten()
     }
 }
 
@@ -789,8 +928,17 @@ impl Library for StoreLibrary {
 
     fn clear_history(&self) -> bool {
         // Covers show what was read too; they're drawn again when needed.
-        if let Some(dir) = kitab_os::data_dir() {
-            let _ = std::fs::remove_dir_all(dir.join("covers"));
+        if let Some(dir) = &kitab_os::file_paths().covers
+            && let Ok(entries) = std::fs::read_dir(dir)
+        {
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                let cached = name.to_str().and_then(|s| s.strip_suffix(".png"));
+                if cached.is_some_and(|s| s.len() == 16 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+                {
+                    let _ = std::fs::remove_file(entry.path());
+                }
+            }
         }
         self.call(|s| s.store.as_mut()?.clear_history().ok())
             .flatten()
@@ -842,33 +990,26 @@ impl Library for StoreLibrary {
             K::Finished => Shelf::Finished,
             K::Collection(id) => Shelf::Collection(kitab_store::CollectionId(id)),
         };
-        let items: Vec<RecentItem> = self
+        let Some((entries, sort)) = self
             .call(move |s| {
                 let store = s.store.as_ref()?;
-                Some(
-                    store
-                        .shelf(shelf)
-                        .ok()?
-                        .into_iter()
-                        .map(|e| {
-                            let title = title_or_name(e.title, &e.path);
-                            RecentItem {
-                                author: author_or_name(e.author, &title, &e.path),
-                                title,
-                                missing: e.missing,
-                                path: e.path,
-                                format: e.format,
-                                progress: e.progress.unwrap_or(0.0),
-                                last_opened_ms: e.last_opened_at,
-                                favourite: e.favourite,
-                            }
-                        })
-                        .collect(),
-                )
+                match shelf {
+                    Shelf::Collection(id) => Some((
+                        store.collection_documents(id).ok()?,
+                        Some(store.collection_sort(id).ok()?),
+                    )),
+                    _ => Some((store.shelf(shelf).ok()?, None)),
+                }
             })
             .flatten()
-            .unwrap_or_default();
-        // The files are checked by Home afterwards (kitab_ui::missing_paths).
+        else {
+            return Vec::new();
+        };
+        let mut items: Vec<_> = entries.into_iter().map(recent_item).collect();
+        if let Some((sort, descending)) = sort {
+            items = sort_collection(items, sort, descending);
+            items.truncate(kitab_store::MAX_SHELF);
+        }
         items
     }
 
@@ -890,6 +1031,9 @@ impl Library for StoreLibrary {
                         id: c.id.0,
                         name: c.name,
                         count: c.count,
+                        folder: c.folder,
+                        sort: c.sort,
+                        descending: c.descending,
                     })
                     .collect(),
             )
@@ -902,6 +1046,61 @@ impl Library for StoreLibrary {
         let name = name.to_string();
         self.call(move |s| s.store.as_mut()?.create_collection(&name).ok().map(|c| c.0))
             .flatten()
+    }
+
+    fn set_collection_sort(&self, id: i64, sort: CollectionSort, descending: bool) {
+        let _ = self.call(move |s| {
+            s.store
+                .as_mut()?
+                .set_collection_sort(CollectionId(id), sort, descending)
+                .ok()
+        });
+    }
+
+    fn create_linked_collection(&self, name: &str, dir: &Path) -> Option<(i64, usize)> {
+        let _scan = self.linked_scan.lock().ok()?;
+        let dir = std::fs::canonicalize(dir).ok()?;
+        let (docs, _) = self.folder_documents(&dir, true)?;
+        let name = name.to_string();
+        self.call(move |s| {
+            let id = s
+                .store
+                .as_mut()?
+                .create_linked_collection(&name, &dir, &docs)
+                .ok()?;
+            Some((id.0, docs.len()))
+        })
+        .flatten()
+    }
+
+    fn sync_linked_collections(&self) -> CollectionSync {
+        let mut result = CollectionSync::default();
+        let Ok(_scan) = self.linked_scan.lock() else {
+            return result;
+        };
+        for collection in self.collections() {
+            let Some(folder) = collection.folder else {
+                continue;
+            };
+            let synced = self
+                .folder_documents(&folder, true)
+                .and_then(|(docs, new_paths)| {
+                    self.call(move |s| {
+                        let store = s.store.as_mut()?;
+                        store
+                            .sync_linked_collection(CollectionId(collection.id), &folder, &docs)
+                            .ok()
+                            .map(|changed| changed || new_paths)
+                    })
+                    .flatten()
+                });
+            match synced {
+                Some(true) => result.changed += 1,
+                Some(false) => {}
+                None => result.unavailable += 1,
+            }
+        }
+        result
     }
 
     fn rename_collection(&self, id: i64, name: &str) {
@@ -963,7 +1162,7 @@ impl Library for StoreLibrary {
             let doc = Self::doc_id(store, &path)?;
             let fav = store.is_favourite(doc).ok()?;
             let cs = store
-                .collections_of(doc)
+                .manual_collections_of(doc)
                 .ok()?
                 .into_iter()
                 .map(|c| c.0)
@@ -1002,7 +1201,7 @@ impl Library for StoreLibrary {
             .map_or(0, |d| d.as_secs());
         let mut h = std::collections::hash_map::DefaultHasher::new();
         (path, modified, meta.len(), size).hash(&mut h);
-        let dir = kitab_os::data_dir()?.join("covers");
+        let dir = kitab_os::file_paths().covers.as_ref()?;
         let file = dir.join(format!("{:016x}.png", h.finish()));
         if let Ok(png) = std::fs::read(&file) {
             // A file cut short (a crash mid-write) would fail to show for
@@ -1019,7 +1218,7 @@ impl Library for StoreLibrary {
             kitab_thumb::render(kitab_thumb::Source::Path(path), &ext, size)
         };
         let png = thumb.ok()?.to_png().ok()?;
-        if std::fs::create_dir_all(&dir).is_ok() {
+        if std::fs::create_dir_all(dir).is_ok() {
             let tmp = file.with_extension(format!("{}.tmp", std::process::id()));
             if std::fs::write(&tmp, &png).is_ok() && std::fs::rename(&tmp, &file).is_err() {
                 let _ = std::fs::remove_file(&tmp);
@@ -1088,60 +1287,20 @@ impl Library for StoreLibrary {
     }
 
     fn collect_folder(&self, dir: &Path, id: i64) -> usize {
-        let mut found = Vec::new();
-        walk_documents(dir, 0, &mut found);
-        found.sort_by(|a, b| a.0.cmp(&b.0));
-        // Known files keep their row (and title); new ones are read for
-        // their identity here, off the io thread, like a folder scan.
-        let known: Vec<bool> = {
-            let paths: Vec<PathBuf> = found.iter().map(|(p, _)| p.clone()).collect();
-            self.call(move |s| {
-                let store = s.store.as_ref()?;
-                Some(
-                    paths
-                        .iter()
-                        .map(|p| store.document_by_path(p).ok().flatten().is_some())
-                        .collect(),
-                )
-            })
-            .flatten()
-            .unwrap_or_default()
-        };
-        if known.len() != found.len() {
+        let Some((docs, _)) = self.folder_documents(dir, false) else {
             return 0;
-        }
-        let docs: Vec<_> = found
-            .into_iter()
-            .zip(known)
-            .filter_map(|((p, f), known)| {
-                if known {
-                    Some((p, f, None))
-                } else {
-                    kitab_store::identify(&p).ok().map(|i| (p, f, Some(i)))
-                }
-            })
-            .collect();
+        };
         self.call(move |s| {
             let store = s.store.as_mut()?;
-            let mut n = 0;
-            for (path, format, ident) in docs {
-                let doc = match ident {
-                    None => Self::doc_id(store, &path),
-                    Some(ident) => {
-                        let mut meta = kitab_store::DocMeta::new(format);
-                        meta.title = path.file_stem().map(|s| s.to_string_lossy().to_string());
-                        store.upsert_document(&ident, &path, &meta).ok()
-                    }
-                };
-                if let Some(doc) = doc
-                    && store
-                        .set_in_collection(kitab_store::CollectionId(id), doc, true)
-                        .is_ok()
-                {
-                    n += 1;
-                }
-            }
-            Some(n)
+            Some(
+                docs.into_iter()
+                    .filter(|doc| {
+                        store
+                            .set_in_collection(CollectionId(id), *doc, true)
+                            .is_ok()
+                    })
+                    .count(),
+            )
         })
         .flatten()
         .unwrap_or(0)
@@ -1151,24 +1310,7 @@ impl Library for StoreLibrary {
         self.call(move |s| {
             let store = s.store.as_ref()?;
             let entries = store.recent(limit).ok()?;
-            Some(
-                entries
-                    .into_iter()
-                    .map(|e| {
-                        let title = title_or_name(e.title, &e.path);
-                        RecentItem {
-                            author: author_or_name(e.author, &title, &e.path),
-                            title,
-                            path: e.path,
-                            format: e.format,
-                            progress: e.progress.unwrap_or(0.0),
-                            last_opened_ms: e.last_opened_at,
-                            missing: e.missing,
-                            favourite: e.favourite,
-                        }
-                    })
-                    .collect(),
-            )
+            Some(entries.into_iter().map(recent_item).collect())
         })
         .flatten()
         .unwrap_or_default()
@@ -1475,6 +1617,121 @@ mod tests {
         assert_eq!(lib.shelf(kitab_ui::ShelfKind::Collection(id)).len(), 3);
         assert!(lib.watched_folders().is_empty());
         drop(lib);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn linked_folder_tracks_add_rename_remove_and_an_offline_source() {
+        let dir = std::env::temp_dir().join(format!("kitab-linked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let books = dir.join("Books");
+        let nested = books.join("More");
+        std::fs::create_dir_all(&nested).unwrap();
+        let a = books.join("a.txt");
+        std::fs::write(&a, "First document").unwrap();
+
+        let lib = StoreLibrary::start(Some(dir.join("library.sqlite3")));
+        let plain = lib.create_collection("Books").unwrap();
+        let (id, count) = lib.create_linked_collection("Books", &books).unwrap();
+        assert_ne!(id, plain);
+        assert_eq!(count, 1);
+        assert_eq!(lib.create_linked_collection("Books", &books), Some((id, 1)));
+        assert_eq!(
+            lib.collections()
+                .iter()
+                .find(|c| c.id == id)
+                .unwrap()
+                .folder,
+            Some(std::fs::canonicalize(&books).unwrap())
+        );
+        assert_eq!(lib.sync_linked_collections(), CollectionSync::default());
+
+        let renamed = books.join("renamed.txt");
+        let b = nested.join("b.txt");
+        std::fs::rename(&a, &renamed).unwrap();
+        std::fs::write(&b, "Second document").unwrap();
+        let kind = kitab_ui::ShelfKind::Collection(id);
+        assert_eq!(lib.sync_linked_collections().changed, 1);
+        assert_eq!(lib.shelf(kind).len(), 2);
+
+        // A temporarily missing root cannot turn a collection into an empty one.
+        let offline = dir.join("Offline");
+        std::fs::rename(&books, &offline).unwrap();
+        assert_eq!(lib.sync_linked_collections().unavailable, 1);
+        assert_eq!(lib.shelf(kind).len(), 2);
+        std::fs::rename(&offline, &books).unwrap();
+
+        // Manual membership and library history are independent of folder entries.
+        lib.set_in_collection(id, &renamed, true);
+        std::fs::remove_file(&renamed).unwrap();
+        std::fs::remove_file(&b).unwrap();
+        assert_eq!(lib.sync_linked_collections().changed, 1);
+        let shelf = lib.shelf(kind);
+        assert_eq!(shelf.len(), 1);
+        assert!(shelf[0].path.ends_with("renamed.txt"));
+        assert_eq!(lib.library_size(), 2);
+        assert_eq!(lib.sync_linked_collections(), CollectionSync::default());
+        drop(lib);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn collection_sort_uses_distinct_keys_and_keeps_unread_last() {
+        use std::time::{Duration, UNIX_EPOCH};
+
+        let dir = std::env::temp_dir().join(format!("kitab-order-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let entries = [
+            ("z.pdf", "First", 1, 200),
+            ("a.pdf", "Second", 3, 100),
+            ("m.pdf", "Third", 2, 0),
+        ];
+        let items: Vec<_> = entries
+            .into_iter()
+            .map(|(name, title, days, last)| {
+                let path = dir.join(name);
+                std::fs::File::create(&path)
+                    .unwrap()
+                    .set_modified(UNIX_EPOCH + Duration::from_secs(days * 86400))
+                    .unwrap();
+                RecentItem {
+                    path,
+                    title: title.into(),
+                    author: None,
+                    format: kitab_core::Format::Pdf,
+                    progress: 0.0,
+                    last_opened_ms: last,
+                    missing: false,
+                    favourite: false,
+                }
+            })
+            .collect();
+        let sorted = |field, descending| {
+            sort_collection(items.clone(), field, descending)
+                .into_iter()
+                .map(|item| file_name(&item.path))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            sorted(CollectionSort::Filename, false),
+            ["a.pdf", "m.pdf", "z.pdf"]
+        );
+        assert_eq!(
+            sorted(CollectionSort::Name, false),
+            ["z.pdf", "a.pdf", "m.pdf"]
+        );
+        assert_eq!(
+            sorted(CollectionSort::Modified, true),
+            ["a.pdf", "m.pdf", "z.pdf"]
+        );
+        assert_eq!(
+            sorted(CollectionSort::LastRead, false),
+            ["a.pdf", "z.pdf", "m.pdf"]
+        );
+        assert_eq!(
+            sorted(CollectionSort::LastRead, true),
+            ["z.pdf", "a.pdf", "m.pdf"]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

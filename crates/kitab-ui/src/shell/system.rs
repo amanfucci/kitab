@@ -592,7 +592,7 @@ impl Workspace {
     /// Read keymap.json off the UI thread and apply it if it changed since
     /// the last read (start-up, and whenever the window comes to the front).
     pub(super) fn load_keymap(&mut self, cx: &mut Context<Self>) {
-        let Some(path) = kitab_os::data_dir().map(|d| d.join("keymap.json")) else {
+        let Some(path) = kitab_os::readable_config_file("keymap.json") else {
             return;
         };
         let known = self.keymap_mtime;
@@ -651,7 +651,7 @@ impl Workspace {
     /// Edit keymap.json: write one with instructions if there isn't one,
     /// then open it in the system's editor.
     pub(crate) fn edit_keymap(&mut self, cx: &mut Context<Self>) {
-        let Some(path) = kitab_os::data_dir().map(|d| d.join("keymap.json")) else {
+        let Some(path) = kitab_os::config_dir().map(|d| d.join("keymap.json")) else {
             return;
         };
         let template = crate::keymap::template(cx.all_action_names());
@@ -665,7 +665,18 @@ impl Workspace {
                     if let Some(dir) = p.parent() {
                         std::fs::create_dir_all(dir)?;
                     }
-                    std::fs::write(&p, template)
+                    let text = kitab_os::readable_config_file("keymap.json")
+                        .filter(|old| old != &p)
+                        .map(std::fs::read_to_string)
+                        .transpose();
+                    match text {
+                        Ok(Some(text)) => std::fs::write(&p, text),
+                        Ok(None) => std::fs::write(&p, template),
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                            std::fs::write(&p, template)
+                        }
+                        Err(e) => Err(e),
+                    }
                 })
                 .await;
             let _ = this.update(cx, |ws, cx| match made {

@@ -1766,6 +1766,17 @@ fn home_section(ws: &WeakEntity<Workspace>, st: &Style) -> AnyElement {
         .flex_col()
         .gap(px(8.0))
         .child(well_row(
+            "Show filenames",
+            "Use filenames for documents on Home and in library search.",
+            switch(
+                "home-filenames",
+                st.home_filenames,
+                st,
+                change(ws, |s| s.home_filenames = !s.home_filenames),
+            ),
+            st,
+        ))
+        .child(well_row(
             "Reading stats",
             "Time read today and this week, and your streak.",
             switch(

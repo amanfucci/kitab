@@ -132,22 +132,49 @@ fn main() {
         kitab_os::instance::Claim::Primary(listener) => listener,
     };
 
-    let settings_path = kitab_os::data_dir().map(|d| d.join("settings.json"));
-    let settings = settings_path
+    let settings_path = kitab_os::config_dir().map(|d| d.join("settings.json"));
+    let source = kitab_os::readable_config_file("settings.json");
+    let text = source
         .as_ref()
-        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|p| std::fs::read_to_string(p).ok());
+    let mut valid = false;
+    let settings = text
+        .as_deref()
         .map(|text| {
-            kitab_ui::Settings::from_json(&text).unwrap_or_else(|e| {
-                log::warn!("settings.json is not valid, using defaults: {e}");
-                // Kept beside it: the next save would otherwise overwrite
-                // every setting the user had.
-                if let Some(p) = &settings_path {
-                    let _ = std::fs::copy(p, p.with_extension("json.bad"));
+            match kitab_ui::Settings::from_json(text) {
+                Ok(settings) => {
+                    valid = true;
+                    settings
                 }
-                kitab_ui::Settings::default()
-            })
+                Err(e) => {
+                    log::warn!("settings.json is not valid, using defaults: {e}");
+                    // Kept beside it: the next save would otherwise overwrite
+                    // every setting the user had.
+                    if let Some(p) = &source {
+                        let _ = std::fs::copy(p, p.with_extension("json.bad"));
+                    }
+                    kitab_ui::Settings::default()
+                }
+            }
         })
         .unwrap_or_default();
+    if let Some(path) = &settings_path
+        && path
+            .metadata()
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+    {
+        let defaults;
+        let initial = match text.as_deref().filter(|_| valid) {
+            Some(text) => text,
+            None => {
+                defaults = settings.to_json();
+                &defaults
+            }
+        };
+        if let Err(e) = write_atomically(path, initial) {
+            log::warn!("could not initialize settings: {e}");
+        }
+    }
     // The right-click tools match the setting (added, moved with Kitab, or
     // taken off): a few registry keys or files, on a thread of their own.
     {
@@ -197,7 +224,7 @@ fn main() {
     kitab_os::trace::mark("engine");
     // The library database opens on its own io thread, off the start-up path.
     let library: Arc<dyn Library> =
-        adapters::StoreLibrary::start(kitab_os::data_dir().map(|d| d.join("library.sqlite3")));
+        adapters::StoreLibrary::start(kitab_os::file_paths().library.clone());
 
     // Files from later launches arrive on a background thread (Windows,
     // Linux) or as "open" events from the system (macOS's Finder).

@@ -82,8 +82,8 @@ pub fn open_paths(cx: &mut App, paths: Vec<PathBuf>) {
     };
     let (engine, library) = (opener.engine.clone(), opener.library.clone());
     // Where the window was when it closed (saved then) and the rest as now.
-    let settings = kitab_os::data_dir()
-        .and_then(|d| std::fs::read_to_string(d.join("settings.json")).ok())
+    let settings = kitab_os::readable_config_file("settings.json")
+        .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|text| Settings::from_json(&text).ok())
         .unwrap_or_default();
     if !open_window(cx, engine, library, &settings, paths) {
@@ -187,7 +187,8 @@ pub(crate) fn fire_first_paint(window: &mut gpui::Window, cx: &mut gpui::App) {
 }
 pub use icons::Assets;
 pub use library::{
-    CollectionInfo, Library, LibraryHit, NoLibrary, RecentItem, SessionTab, ShelfKind, StatsView,
+    CollectionInfo, CollectionSync, Library, LibraryHit, NoLibrary, RecentItem, SessionTab,
+    ShelfKind, StatsView,
 };
 pub use settings::Settings;
 pub use style::Style;

@@ -42,6 +42,7 @@ const FROZEN: &[&str] = &[
     include_str!("schema/v3.sql"),
     include_str!("schema/v4.sql"),
     include_str!("schema/v5.sql"),
+    include_str!("schema/v6.sql"),
 ];
 
 /// The live migrations, read straight from the source tree.
@@ -51,6 +52,7 @@ const LIVE: &[&str] = &[
     include_str!("../src/migrations/0003_search_stats.sql"),
     include_str!("../src/migrations/0004_collections.sql"),
     include_str!("../src/migrations/0005_page_text_rowids.sql"),
+    include_str!("../src/migrations/0006_linked_collections.sql"),
 ];
 
 /// One fixture builder per released schema version.
@@ -61,6 +63,7 @@ const FIXTURES: &[(u32, Builder)] = &[
     (3, build_v3),
     (4, build_v4),
     (5, build_v5),
+    (6, build_v6),
 ];
 
 fn normalise(s: &str) -> String {
@@ -147,6 +150,19 @@ fn build_v5(conn: &Connection) {
     conn.execute_batch("PRAGMA user_version = 5;").unwrap();
 }
 
+fn build_v6(conn: &Connection) {
+    build_v5(conn);
+    conn.execute_batch(FROZEN[5]).unwrap();
+    conn.execute_batch(
+        "PRAGMA user_version = 6;
+         INSERT INTO collections (id, name, created_at, folder, sort_by, descending)
+         VALUES (42, 'Linked books', 2000, '/books', 0, 0);
+         INSERT INTO collection_items (collection_id, document_id, added_at, from_folder, manual)
+         VALUES (42, 7, 2000, 1, 0);",
+    )
+    .unwrap();
+}
+
 /// What every fixture's seed data must look like after migrating.
 fn check_seed(store: &mut Store) {
     let id = DocumentId(7);
@@ -215,8 +231,17 @@ fn check_seed(store: &mut Store) {
 
     // Schema 4: collections and watched folders, when the version had them.
     let collections = store.collections().unwrap();
-    if let Some(c) = collections.first() {
-        assert_eq!((c.name.as_str(), c.count), ("Leases", 1));
+    if let Some(linked) = collections.iter().find(|c| c.id.0 == 42) {
+        assert_eq!(linked.folder.as_deref(), Some(Path::new("/books")));
+        assert_eq!(linked.sort, kitab_core::CollectionSort::Filename);
+        assert!(!linked.descending);
+        assert_eq!(linked.count, 1);
+    }
+    if let Some(c) = collections.iter().find(|c| c.name == "Leases") {
+        assert_eq!(c.count, 1);
+        assert!(c.folder.is_none());
+        assert_eq!(c.sort, kitab_core::CollectionSort::LastRead);
+        assert!(c.descending);
         let shelf = store.shelf(kitab_store::Shelf::Collection(c.id)).unwrap();
         assert_eq!(shelf[0].id, id);
         assert_eq!(store.watched_folders().unwrap(), [Path::new("/books")]);

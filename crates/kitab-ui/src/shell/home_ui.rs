@@ -609,7 +609,7 @@ impl Workspace {
                 .rounded(px(4.0))
                 .bg(st.c(|c| c.raised))
                 .into_any_element(),
-            CoverState::Generated => cover(&item.title, width, st),
+            CoverState::Generated => cover(&item.display_name(st.home_filenames), width, st),
         };
         let lifted = self.home.hover == Some(i);
         let settling = !lifted && self.home.left == Some(i);
