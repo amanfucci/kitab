@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-03
+
+- Include the fork README with Ubuntu installation, configuration, and linked-collection guidance in the release source. The reader and library behavior are the same as in 1.10.0.
+
 ## [1.10.0] - 2026-12-01
 
 - Linux stores editable settings and path overrides under `$XDG_CONFIG_HOME/kitab` (usually `~/.config/kitab`).

@@ -4,7 +4,7 @@
 
 Kitab is a native desktop reader for PDFs, ebooks, comics, Markdown, and other documents. This repository is a **divergent fork** of [t21dev/kitab](https://github.com/t21dev/kitab), derived from the upstream 1.9.0 snapshot. It has its own changes, release tags, and Ubuntu release workflow. The original Kitab Reader was created by [t21 dev](https://github.com/t21dev) and [TriptoAfsin](https://github.com/TriptoAfsin).
 
-[Download for Ubuntu 22.04](https://github.com/amanfucci/kitab/releases/tag/kitab-ubuntu-v1.10.0) · [Changelog](CHANGELOG.md) · [License](LICENSE)
+[Download for Ubuntu 22.04](https://github.com/amanfucci/kitab/releases/tag/kitab-ubuntu-v1.10.1) · [Changelog](CHANGELOG.md) · [License](LICENSE)
 
 ## Changes in this fork
 
@@ -32,19 +32,19 @@ The **Show filenames** switch is under **Settings → Home**.
 
 ### AI-assisted development
 
-OpenAI Codex assisted with implementing the fork’s collection and configuration features, writing regression tests and documentation, setting up the Ubuntu release workflow, and preparing this README. The screenshots are captures of the running release. The Ubuntu 22.04 release workflow ran 233 tests successfully, with two ignored. [Implementation and workflow changes](https://github.com/amanfucci/kitab/compare/b293d45...f7b7e19) · [GitHub Actions run](https://github.com/amanfucci/kitab/actions/runs/46635078877)
+OpenAI Codex assisted with implementing the fork’s collection and configuration features, writing regression tests and documentation, setting up the Ubuntu release workflow, and preparing this README. The screenshots are captures of the running release. The 1.10.0 Ubuntu 22.04 release workflow ran 233 tests successfully, with two ignored. [Implementation and workflow changes](https://github.com/amanfucci/kitab/compare/b293d45...f7b7e19) · [GitHub Actions run](https://github.com/amanfucci/kitab/actions/runs/46635078877)
 
 The fork’s configuration, sorting, and synchronization features operate locally. See the [privacy policy](PRIVACY.md) for what Kitab stores and when it connects to the internet.
 
 ## Download and install
 
-The fork publishes **Ubuntu 22.04 x86-64** builds. Choose from the assets on the [1.10.0 release page](https://github.com/amanfucci/kitab/releases/tag/kitab-ubuntu-v1.10.0).
+The fork publishes **Ubuntu 22.04 x86-64** builds. Choose from the assets on the [1.10.1 release page](https://github.com/amanfucci/kitab/releases/tag/kitab-ubuntu-v1.10.1).
 
 | Asset | Use |
 | --- | --- |
-| `Kitab_1.10.0_amd64.deb` | Install with `sudo apt install ./Kitab_1.10.0_amd64.deb`. |
-| `Kitab_1.10.0_x86_64.tar.gz` | Extract the archive and run `./install.sh` in the extracted directory. |
-| `kitab-1.10.0-ubuntu22.04-x86_64` | Mark the standalone executable with `chmod +x` and run it directly. |
+| `Kitab_1.10.1_amd64.deb` | Install with `sudo apt install ./Kitab_1.10.1_amd64.deb`. |
+| `Kitab_1.10.1_x86_64.tar.gz` | Extract the archive and run `./install.sh` in the extracted directory. |
+| `kitab-1.10.1-ubuntu22.04-x86_64` | Mark the standalone executable with `chmod +x` and run it directly. |
 | `SHA256SUMS.txt` | Verify a downloaded asset with `sha256sum --ignore-missing --check SHA256SUMS.txt` from the download directory. |
 
 The fork’s packages are unsigned. The inherited in-app update check still points to upstream. Use [this fork’s releases](https://github.com/amanfucci/kitab/releases) for fork updates. Windows, macOS, and other upstream packages are available from the [upstream release page](https://github.com/t21dev/kitab/releases).
