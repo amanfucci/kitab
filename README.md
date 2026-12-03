@@ -1,90 +1,55 @@
-<div align="center">
+<img src="assets/brand/kitab-1024.png" width="88" alt="Kitab Reader" />
 
-<img src="assets/brand/kitab-1024.png" width="96" alt="Kitab Reader" />
+# Kitab Reader · amanfucci fork
 
-# Kitab Reader
+Kitab is a native desktop reader for PDFs, ebooks, comics, Markdown, and other documents. This repository is a **divergent fork** of [t21dev/kitab](https://github.com/t21dev/kitab), derived from the upstream 1.9.0 snapshot. It has its own changes, release tags, and Ubuntu release workflow. The original Kitab Reader was created by [t21 dev](https://github.com/t21dev) and [TriptoAfsin](https://github.com/TriptoAfsin).
 
-**Your library has a fast lane now.**
+[Download for Ubuntu 22.04](https://github.com/amanfucci/kitab/releases/tag/kitab-ubuntu-v1.10.0) · [Changelog](CHANGELOG.md) · [License](LICENSE)
 
-Rust underneath, a calm page on top. Kitab never makes you wait.
+## Changes in this fork
 
-<sub>A desktop reader for PDF, books and Markdown, written in Rust and drawn on the GPU with GPUI. MuPDF renders the pages. There is no browser engine inside.</sub>
+| Feature | How it works |
+| --- | --- |
+| External configuration | On installed Linux builds, Kitab keeps editable settings and path overrides under `$XDG_CONFIG_HOME/kitab`, usually `~/.config/kitab`. See [Configuration files](#configuration-files). |
+| Collection sorting | Open a collection and choose **Sort by**. Filename, document name, last modified, and last read are available in either direction. Each collection remembers its own choice. |
+| Filename display | Use **Settings → Home → Show filenames** to switch library labels on Home and in search between filenames and recorded document titles. Kitab uses the filename when a title is unavailable. |
+| Linked collections | Choose **+ From folder** on Home. A link icon identifies the resulting collection. Kitab checks its source folder and subfolders at startup and roughly every 30 seconds while open. |
+| Sync all | Use **Sync all** on Home to refresh linked collections and scan watched folders immediately. |
 
-<br />
+Last read uses the last recorded opening. Unread documents sort to the end. Existing one-time folder imports remain manual because the earlier version did not store their source paths. To link one of those folders, use **+ From folder** with the original directory.
 
-A **[t21 dev](https://github.com/t21dev)** project, by **[TriptoAfsin](https://github.com/TriptoAfsin)**, from the team behind [Turbo Reader](https://github.com/t21dev/turbo-reader).
+A linked collection follows adds, renames, and removals from its source. Kitab retains files on disk, reading history, and manually added entries. An unavailable or incomplete scan preserves the previous collection. Scans skip hidden entries and symlinks, look up to eight levels below the source, and accept up to 20,000 documents per scan.
 
-[![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)](LICENSE)
-[![Latest release](https://img.shields.io/github/v/release/t21dev/kitab?style=flat-square)](https://github.com/t21dev/kitab/releases/latest)
-![Built with Rust and GPUI](https://img.shields.io/badge/built%20with-Rust%20%2B%20GPUI-b7410e?style=flat-square)
+### Fork screenshots
 
-<br />
+Captured from the Ubuntu release using a sample library. The link icon appears beside **Field Notes**. **Sync all** and the collection’s **Sort by** menu are to its right.
 
-<a href="https://apps.microsoft.com/detail/9P530F6TRMQ1"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get it from Microsoft" /></a>
+![Home with the Field Notes linked collection selected, Sync all visible, and the Sort by menu open](docs/screenshots/fork-linked-collection.png)
 
-</div>
+The **Show filenames** switch is under **Settings → Home**.
 
----
+![Kitab Home settings with the Show filenames switch enabled](docs/screenshots/fork-show-filenames.png)
 
-## Download
+### AI-assisted development
 
-**Windows:** the easiest way is the [Microsoft Store](https://apps.microsoft.com/detail/9P530F6TRMQ1). The Store build is signed, sets up file types and Explorer thumbnails, and updates itself.
+OpenAI Codex assisted with implementing the fork’s collection and configuration features, writing regression tests and documentation, setting up the Ubuntu release workflow, and preparing this README. The screenshots are captures of the running release. The Ubuntu 22.04 release workflow ran 233 tests successfully, with two ignored. [Implementation and workflow changes](https://github.com/amanfucci/kitab/compare/b293d45...f7b7e19) · [GitHub Actions run](https://github.com/amanfucci/kitab/actions/runs/46635078877)
 
-<a href="https://apps.microsoft.com/detail/9P530F6TRMQ1"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get it from Microsoft" /></a>
+The fork’s configuration, sorting, and synchronization features operate locally. See the [privacy policy](PRIVACY.md) for what Kitab stores and when it connects to the internet.
 
-For every other system, or to install without the Store, get the latest version from [Releases](https://github.com/t21dev/kitab/releases/latest).
+## Download and install
 
-| System | Download |
-|---|---|
-| Windows 10 and 11 (Intel, AMD) | `Kitab_*_x64_setup.exe`, or `Kitab_*_x64_portable.zip` to run without installing |
-| Windows on Arm | The x64 downloads, which Windows runs through its emulation |
-| macOS, Apple silicon | `Kitab_*_aarch64.dmg` |
-| macOS, Intel | `Kitab_*_x86_64.dmg` |
-| Linux | `.flatpak`, `.AppImage`, `.deb`, `.rpm` or `.tar.gz` (x86_64; all but the Flatpak also for aarch64) |
+The fork publishes **Ubuntu 22.04 x86-64** builds. Choose from the assets on the [1.10.0 release page](https://github.com/amanfucci/kitab/releases/tag/kitab-ubuntu-v1.10.0).
 
-Or install with a package manager:
+| Asset | Use |
+| --- | --- |
+| `Kitab_1.10.0_amd64.deb` | Install with `sudo apt install ./Kitab_1.10.0_amd64.deb`. |
+| `Kitab_1.10.0_x86_64.tar.gz` | Extract the archive and run `./install.sh` in the extracted directory. |
+| `kitab-1.10.0-ubuntu22.04-x86_64` | Mark the standalone executable with `chmod +x` and run it directly. |
+| `SHA256SUMS.txt` | Verify a downloaded asset with `sha256sum --ignore-missing --check SHA256SUMS.txt` from the download directory. |
 
-```bash
-# Windows, winget (installs the Microsoft Store build)
-winget install 9P530F6TRMQ1 -s msstore
+The fork’s packages are unsigned. The inherited in-app update check still points to upstream. Use [this fork’s releases](https://github.com/amanfucci/kitab/releases) for fork updates. Windows, macOS, and other upstream packages are available from the [upstream release page](https://github.com/t21dev/kitab/releases).
 
-# macOS, Homebrew
-brew install --cask t21dev/tap/kitab
-
-# Windows, Scoop
-scoop bucket add t21dev https://github.com/t21dev/scoop-bucket
-scoop install t21dev/kitab
-```
-
-Or build and run it from the source with Cargo (see [Build from source](#build-from-source) for what you need first):
-
-```bash
-git clone https://github.com/t21dev/kitab
-cd kitab
-python tools/patch_gpui.py
-cargo run --release -p kitab
-```
-
-**Unsigned builds.** The downloads on Releases aren't code-signed yet (the Microsoft Store build is). Every release lists the SHA-256 checksum of each file.
-
-On Windows, SmartScreen may say "Windows protected your PC": choose More info, then Run anyway.
-
-On macOS, the first launch may say Kitab "is damaged and can't be opened" or "cannot be verified". It isn't damaged: macOS says this about any app that isn't signed. After dragging Kitab to Applications, either:
-
-- run this once in Terminal, then open Kitab as usual:
-
-  ```bash
-  xattr -cr /Applications/Kitab.app
-  ```
-
-- or, on macOS 15 (Sequoia) and later: try to open Kitab once, then go to System Settings › Privacy & Security, scroll to Security and click Open Anyway.
-- or, on macOS 14 and earlier: right-click Kitab in Applications and choose Open, then Open again.
-
-**Flatpak.** Install the bundle with `flatpak install --user Kitab_*_x86_64.flatpak`; Flatpak fetches the Freedesktop runtime from [Flathub](https://flathub.org/setup). Kitab can read and save files in your home folder and on external drives, and has no network access: Flatpak brings the updates. To make it the default app for PDFs, use your system's Default Applications settings.
-
-**AppImage.** `chmod +x Kitab_*.AppImage` and run it. The `.deb`, `.rpm` and `.tar.gz` also install a thumbnailer, so file managers show page 1 of your documents.
-
-## Screenshots
+## Reader screenshots
 
 ![Three tabs open, a PDF with its contents in the sidebar, the quick dock and the status bar](docs/screenshots/reader-pdf.png)
 
@@ -97,75 +62,6 @@ On macOS, the first launch may say Kitab "is damaged and can't be opened" or "ca
 | ![A flowchart drawn in the theme's colours](docs/screenshots/markdown-mermaid.png) | ![The palette filtered to the zoom commands](docs/screenshots/command-palette.png) |
 
 ---
-
-## Why it is fast
-
-Kitab is a native program. The window, the tabs and every page are drawn by [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui), the GPU UI framework the Zed editor is built on, and the pages come from [MuPDF](https://mupdf.com/), the engine behind SumatraPDF. Nothing in between is a web page.
-
-```mermaid
-flowchart LR
-    open([You open a file]) --> win
-
-    subgraph ui [UI thread: never waits]
-        direction TB
-        win[Window drawn off screen,<br/>shown with page 1 in it]
-        view[Only the pages in view<br/>are asked for]
-        frame[A frame is drawn only<br/>when something changed]
-        win --> view --> frame
-    end
-
-    subgraph work [Background threads]
-        direction TB
-        pool[MuPDF worker pool:<br/>a quick soft page first,<br/>then the sharp one]
-        tiles[Deep zoom: only the<br/>visible tiles, drawn sharp]
-        lib[Library, search index<br/>and file checks]
-    end
-
-    subgraph mem [Memory with a ceiling]
-        direction TB
-        cache[Page cache capped<br/>in megabytes]
-        idle[Background tabs let<br/>their pages go]
-    end
-
-    view -- render request --> pool
-    view -. very large page .-> tiles
-    pool --> cache
-    tiles --> cache
-    cache -- GPU texture --> frame
-    view -. saves and lookups .-> lib
-    cache --- idle
-```
-
-- **The page is in the window when it appears.** The window lays out and draws page 1 while hidden, then shows up with it. Update checks, keymaps, thumbnails and the library wait until after. With several tabs to restore, the one you were reading opens first and the rest follow.
-- **The UI thread never waits.** Opening, rendering, searching, indexing and saving run on other threads. Several threads render one document's pages at once, and a quick soft render stands in while the sharp one draws.
-- **Only what you can see.** Pages and thumbnails outside the view are skipped. A huge page (a map at 500 %) is drawn as a softer whole page with sharp tiles for just the part on screen.
-- **Bounded memory.** The page cache is capped in megabytes, not pages, so memory stays the same however long the document is. Tabs in the background let their pages go.
-- **Nothing runs while you read.** A frame is drawn only when something changed or an animation is playing, so an idle Kitab uses no CPU.
-
-### Measured
-
-Against SumatraPDF 3.6.1 on the same Windows 11 machine (Ryzen 9 9900X, RTX 5070), re-run for 1.0.0 on 18 November 2026: the 40-page `01-text-outline.pdf` in a 1200×800 window, timed from outside the app by [`kitab-bench`](crates/kitab-bench) and `tools/bench_reading.py`, each app in a fresh profile. The full runs are in [docs/perf/baseline.md](docs/perf/baseline.md).
-
-```mermaid
-xychart-beta
-    title "Idle CPU with a document open (% of one core)"
-    x-axis ["Kitab, every refresh", "Kitab, frames on demand", "SumatraPDF 3.6.1"]
-    y-axis "CPU %" 0 --> 3
-    bar [2.2, 0.0, 0.0]
-```
-
-| | Kitab 1.0.0 | SumatraPDF 3.6.1 |
-|---|---|---|
-| Window on screen | 240 ms, with the page already in it | 84 ms, blank at first |
-| Page first seen | 253 ms | by 401 ms |
-| CPU used to reach the page | 234 ms | 187 ms |
-| CPU while idle | 0 % | 0 % |
-| CPU while scrolling | about 6 % of one core, gliding at 60 frames a second | about 2 %, which jumps instead of gliding |
-| Private memory, one document | 107 MB (115 MB after scrolling) | 16 MB |
-
-Since 1.0.1, smooth scrolling follows the screen's full refresh rate by default (about 16 % on the test machine's 160 Hz screen). Settings › Reading › Glide at 60 frames a second brings it to the figure above, and turning smooth scrolling off to about 4 %.
-
-SumatraPDF starts sooner and is lighter: it draws with GDI, while Kitab first sets up the GPU (about 150 ms before its window exists), and about 88 MB of its memory is the GPU device, the graphics driver and DirectWrite, paid once whatever you open.
 
 ## What it opens
 
@@ -227,12 +123,7 @@ Kitab is a document reader, so it leaves image files to your image viewer.
 
 **Library**
 - Home shows your books as covers or a list, on shelves: Recent, All, Favourites, In progress, Finished and your own collections
-- Watched folders bring documents into the library. **+ From folder** makes a linked collection, marked with a link icon. Kitab scans the folder and its subfolders on startup and about every 30 seconds while it is open. **Sync all** refreshes linked collections and scans watched folders on demand.
-- Select a collection and choose **Sort by** to order it by filename, document name, last modified, or last read. Sort field and direction are saved per collection. Last read uses the last recorded opening, and unread entries go last.
-- Turn on **Settings › Home › Show filenames** to use filenames on Home and in library search. Document names use the title Kitab has recorded, with a filename fallback when no title is available.
-
-Linked collections remove entries that disappear from the source folder. Documents added manually, reading history, and files on disk are kept. Unavailable or incomplete scans preserve the previous collection. Scans skip hidden entries and symlinks, look up to eight levels below the source, and accept up to 20,000 documents per scan. Earlier folder imports remain ordinary collections because they did not store their source path.
-
+- Watched folders and linked collections bring documents into the library. See [Changes in this fork](#changes-in-this-fork).
 - At the end of a book, go on to the next file in its folder
 - Library search finds words inside every document you've opened, and books by title, author or file name
 - Reading stats: time read today and this week, your streak, and a bar per day
@@ -260,7 +151,7 @@ Linked collections remove entries that disappear from the source folder. Documen
 
 **Coming next:** an accessibility pass for screen readers, a short first-run tour, code-signed downloads, and WinGet and Flathub listings. The [roadmap](docs/PLAN.md#12-roadmap) has the order.
 
-### Configuration files
+## Configuration files
 
 On installed Linux builds, Kitab reads and writes `settings.json` in `$XDG_CONFIG_HOME/kitab`, or `~/.config/kitab` if the variable is unset, empty, or relative. Quit Kitab before editing the file. On first launch, settings from the previous data folder are carried forward if present. The keyboard shortcut editor writes `keymap.json` in the same config directory and carries forward existing shortcuts when you open it. Portable builds use the `data/` directory beside the binary. Windows and macOS use their existing Kitab data directory.
 
@@ -292,16 +183,18 @@ Your files stay on your computer, and there is no account, no analytics and no t
 
 You need Rust stable (see `rust-toolchain.toml`), Python 3, and libclang for the MuPDF bindings (install LLVM and, if the build can't find it, set `LIBCLANG_PATH` to the folder that holds `libclang`). On Windows you also need the Visual Studio C++ build tools.
 
-```powershell
-git clone https://github.com/t21dev/kitab
+```bash
+git clone https://github.com/amanfucci/kitab.git
 cd kitab
 python tools/patch_gpui.py       # once: makes vendor/gpui-0.2.2, the patched GPUI the workspace builds against
-cargo run -p kitab -- tests\fixtures\pdf\01-text-outline.pdf
+cargo run -p kitab -- tests/fixtures/pdf/01-text-outline.pdf
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 python tools/check_source.py     # licence headers, no colour literals outside kitab-theme
 cargo deny check
 ```
+
+The [Ubuntu release workflow](.github/workflows/ubuntu-release.yml) lists the Ubuntu build dependencies and runs the fork’s tests and packaging.
 
 Release packages: `python tools/build_release.py`, then `python tools/package.py <version>` (an installer, portable zip, dmg, or on Linux the .tar.gz, .deb, .rpm and .AppImage). The Flatpak builds offline from `packaging/flatpak/dev.t21.kitab.yml`; its header lists the steps.
 
@@ -367,9 +260,9 @@ python tools/check_i18n.py --fill zh-CN     # add what zh-CN is missing, blank, 
 python tools/check_i18n.py --new ja "日本語"  # start a new language
 ```
 
-Blank entries show in English, so a partly translated language still works. Translate a few, open a pull request, and add your name to `"@translators"` in the file. If you'd rather not use Git, open a [Translation issue](https://github.com/t21dev/kitab/issues/new?template=translation.yml). [docs/translating.md](docs/translating.md) has the details, including how to make new UI text translatable.
+Blank entries show in English, so a partly translated language still works. Translate a few, open a pull request, and add your name to `"@translators"` in the file. [docs/translating.md](docs/translating.md) has the details, including how to make new UI text translatable.
 
-## Support
+## Support upstream
 
 This project is free and open source. If it saves you time, you can support [Team 21](https://t21.dev) on [Patreon](https://www.patreon.com/triptex). It pays for code signing, app store fees and servers. In Bangladesh? You can support in taka on [SupportKori](https://www.supportkori.com/triptex).
 
