@@ -1,0 +1,13 @@
+# Historical decisions
+
+These entries describe behavior established by the fork commits. They do not imply approval for future scope changes.
+
+| Decision | Reason and evidence | Limitation or alternative |
+| --- | --- | --- |
+| Keep a distinct fork release pipeline | The request targeted Ubuntu 22.04. A dedicated `kitab-ubuntu-v*` tag invokes the [fork workflow](.github/workflows/ubuntu-release.yml) independently of the inherited `v*` pipeline. | No fork Windows, macOS, or ARM release was produced in this work. The inherited updater still points upstream. |
+| Separate Linux configuration from library data | The request called for external app settings and file paths under `.config`. [Path resolution](crates/kitab-os/src/config.rs) uses XDG conventions, with legacy settings fallback. | Windows, macOS and portable builds retain their existing location rules. Path overrides are loaded once, so changes require a restart. |
+| Persist a folder source for new **From folder** collections | The old import was a snapshot. The [migration](crates/kitab-store/src/migrations/0006_linked_collections.sql) stores the folder and distinguishes explicit membership from scan-derived membership. | Old snapshots lacked source paths and remain manual. Guessing a path from the display name would be unreliable. **Add a folder** to an existing collection remains a one-time import. |
+| Reconcile linked membership after complete scans | [Adapter and store code](crates/kitab/src/adapters.rs) scan in the background. Store membership updates are transactional. An unavailable or incomplete scan retains the prior membership. | This is periodic, one-way reconciliation. Files on disk are never deleted by syncing. Hidden entries, symlinks, and entries below the depth limit are skipped. |
+| Persist sort field and direction per collection | [Collection storage](crates/kitab-store/src/collections.rs) keeps the preference. The adapter sorts before applying Home's display cap and reads modification times from the filesystem. | Last read means the last recorded opening. Unavailable timestamps sort last. No separate reading-session timestamp was introduced. |
+| Keep filename display independent of sort | The setting changes labels on Home and in library search. A library title can be unavailable until Kitab records it. | The filename is the fallback. The setting does not change the stored title or the collection's chosen sort field. |
+| Disclose assistance and use real screenshots | [README commit](https://github.com/amanfucci/kitab/commit/e659ef9) attributes Codex assistance to implementation, testing, release setup, and documentation and preserves upstream credit. | Screenshots are sample-library captures, with no private files. |
