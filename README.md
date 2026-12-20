@@ -4,6 +4,8 @@
 
 Kitab is a native desktop reader for PDFs, ebooks, comics, Markdown, and other documents. This repository is a **divergent fork** of [t21dev/kitab](https://github.com/t21dev/kitab), derived from the upstream 1.9.0 snapshot. It has its own changes, release tags, and Ubuntu release workflow. The original Kitab Reader was created by [t21 dev](https://github.com/t21dev) and [TriptoAfsin](https://github.com/TriptoAfsin).
 
+[Alessandro Manfucci (amanfucci)](https://github.com/amanfucci) co-authored the fork’s linked collection and configuration features. [Fork implementation](https://github.com/amanfucci/kitab/commit/aa27d4d4d2e4d8d68c6f07e0d11378409efa1ea4)
+
 [Download for Ubuntu 22.04](https://github.com/amanfucci/kitab/releases/tag/kitab-ubuntu-v1.10.1) · [Changelog](CHANGELOG.md) · [License](LICENSE)
 
 ## Changes in this fork
